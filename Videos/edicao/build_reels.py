@@ -14,7 +14,8 @@ import pyloudnorm as pyln
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from piano import piano_track, SR
+from piano import SR
+from trilha import score
 
 SRC, PAGES, FONTS, WORK, OUT = sys.argv[1:6]
 COVER = sys.argv[6] if len(sys.argv) > 6 else None
@@ -210,37 +211,67 @@ end_path = os.path.join(WORK, "end.mp4")
 render_clip(end_frame, end_n, end_path)
 
 # ------------------------------------------------------------------- legendas
-GO, CR = r"{\c&H48AAD6&}", r"{\c&HD6ECF6&}"     # ASS usa BGR: #D6AA48 / #F6ECD6
+# Estilo: Playfair Display itálico, palavras surgem uma a uma com "foco" suave no ritmo
+# da fala; palavras-chave em dourado; abaixo do queixo (fora do rosto).
+# Marcação: *palavra-chave* em dourado; "|" quebra de linha; frase de impacto = True.
 CAPS = [
-    (4.04, 5.92, "Você sabe quem mandou o primeiro"),
-    (5.92, 7.95, f"{GO}cartão de Natal{CR} da história?"),
-    (8.40, 9.30, "Eu sei."),
-    (9.58, 12.85, f"E você vai saber hoje, à {GO}meia-noite{CR}."),
-    (16.95, 18.34, f"A edição de {GO}DEZEMBRO{CR}"),
-    (18.34, 21.55, "da Revista Rede360 está pronta."),
-    (31.05, 33.50, f"Na capa, {GO}Patrícia Marra{CR}."),
-    (38.84, 42.75, "“Não se abaixe para caber em lugar nenhum.”"),
-    (46.18, 49.95, "Tem a Ana Amélia Paulino contando o que viu na Colômbia,"),
-    (50.86, 53.05, "de flores à pecuária."),
-    (53.38, 57.00, "Tem a FACIEG mostrando como a inteligência artificial"),
-    (57.00, 61.00, "saiu do Vale do Silício e chegou ao comércio goiano."),
-    (63.22, 65.38, "Tem a retrospectiva do ano."),
-    (74.52, 77.75, f"E a resposta do {GO}cartão de Natal{CR} também está lá."),
-    (77.85, 79.10, "Não vou contar aqui."),
-    (86.85, 88.45, "Quer ler primeiro?"),
-    (89.25, 90.62, f"Comenta {GO}DEZEMBRO{CR}"),
-    (90.98, 93.62, f"aqui embaixo que eu mando pra você à {GO}meia-noite{CR}."),
-    (96.15, 100.70, "E se você quer estar na próxima edição de janeiro,"),
-    (100.70, 101.86, "já está aberta."),
-    (103.08, 104.55, "Me chama aqui no direct."),
+    (4.04, 5.92, "Você sabe quem mandou|o primeiro", False),
+    (5.92, 7.95, "*cartão de Natal*|da história?", False),
+    (8.40, 9.30, "Eu sei.", True),
+    (9.58, 12.85, "E você vai saber|hoje, à *meia-noite*.", False),
+    (16.95, 18.34, "A edição de *DEZEMBRO*", False),
+    (18.34, 21.55, "da Revista Rede360|está pronta.", False),
+    (31.05, 33.50, "Na capa,|*Patrícia Marra*.", False),
+    (38.84, 42.75, "“Não se abaixe para caber|em lugar nenhum.”", True),
+    (46.18, 49.95, "Tem a Ana Amélia Paulino|contando o que viu na Colômbia,", False),
+    (50.86, 53.05, "de flores à pecuária.", False),
+    (53.38, 57.00, "Tem a FACIEG mostrando|como a inteligência artificial", False),
+    (57.00, 61.00, "saiu do Vale do Silício|e chegou ao comércio goiano.", False),
+    (63.22, 65.38, "Tem a retrospectiva do ano.", False),
+    (74.52, 77.75, "E a resposta do *cartão de Natal*|também está lá.", False),
+    (77.85, 79.10, "Não vou contar aqui.", True),
+    (86.85, 88.45, "Quer ler primeiro?", False),
+    (89.25, 90.62, "Comenta *DEZEMBRO*", True),
+    (90.98, 93.62, "aqui embaixo que eu mando|pra você à *meia-noite*.", False),
+    (96.15, 100.70, "E se você quer estar|na próxima edição de janeiro,", False),
+    (100.70, 101.86, "já está aberta.", False),
+    (103.08, 104.55, "Me chama aqui no direct.", False),
 ]
-# texto fixo na tela durante o CTA
-CTA = (89.25, 93.62)
+CTA = (89.25, 93.62)        # texto fixo na tela durante o CTA
+CAP_Y = 1475                # centro da legenda: abaixo do queixo (rosto vai até y≈1340)
+
+CREAM_ASS, GOLD_ASS, DARK_ASS = "&HD6ECF6&", "&H48AAD6&", "&H120A05&"
 
 
 def ts(t):
     cs = round(t * 100)
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
+
+
+def caption_events(s, e, text, emph):
+    """Retorna (halo, texto) em ASS com cada palavra surgindo no ritmo da fala."""
+    toks = []                       # (palavra, é_destaque, quebra_antes)
+    gold = False
+    for li, line in enumerate(text.split("|")):
+        for wi, w in enumerate(line.split(" ")):
+            starts, ends = w.startswith("*"), w.endswith("*") or w.rstrip(".,?!”").endswith("*")
+            if starts: gold = True
+            toks.append((w.replace("*", ""), gold, li > 0 and wi == 0))
+            if ends: gold = False
+    speak = max(0.3, (e - s) * 0.6)                         # palavras surgem no ritmo da fala
+    weights = np.array([len(w) + 2 for w, _, _ in toks], float)
+    starts = np.concatenate([[0], np.cumsum(weights)[:-1]]) / weights.sum() * speak
+    base = 92 if emph else 76
+    parts, halo = [], []
+    for (w, g, br), st in zip(toks, starts):
+        t0 = int(st * 1000)
+        fs = base + (8 if g else 0)
+        fn = r"\fnPlayfair Display SemiBold" if (g or emph) else r"\fnPlayfair Display"
+        col = GOLD_ASS if g else CREAM_ASS
+        sep = r"\N" if br else (" " if parts else "")
+        parts.append(f"{sep}{{{fn}\\fs{fs}\\c{col}\\alpha&HFF&\\blur6\\t({t0},{t0 + 260},\\alpha&H00&\\blur0.8)}}{w}")
+        halo.append(f"{sep}{{{fn}\\fs{fs}\\alpha&HFF&\\t({t0},{t0 + 260},\\1a&H{{HA}}&\\3a&H{{HA}}&)}}{w}")
+    return "".join(halo), "".join(parts)
 
 
 ass = os.path.join(WORK, "legendas.ass")
@@ -249,24 +280,25 @@ with open(ass, "w", encoding="utf-8") as f:
 ScriptType: v4.00+
 PlayResX: {W}
 PlayResY: {H}
-WrapStyle: 0
+WrapStyle: 2
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Fala,Crimson Text SemiBold,90,&H00D6ECF6,&H00D6ECF6,&H40140C06,&H40140C06,0,1,0,0,100,100,0.5,0,1,2.2,0,5,140,140,0,1
+Style: Fala,Playfair Display,76,&H00D6ECF6,&H00D6ECF6,&H50140C06,&H50140C06,0,1,0,0,100,100,0.6,0,1,1.6,0,5,120,120,0,1
 Style: CTA,Playfair Display SemiBold,74,&H0048AAD6,&H0048AAD6,&H40140C06,&H40140C06,0,0,0,0,100,100,2,0,1,2,0,5,90,90,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """)
-    for a, b, txt in CAPS:
-        s, e = o(a), min(o(b), SPEECH - 0.05)
-        halo = txt.replace(GO, "").replace(CR, "")
+    for a, b, txt, emph in CAPS:
+        s, e = o(a), min(o(b) + 0.15, SPEECH - 0.05)
+        halo, body = caption_events(s, e, txt, emph)
         over_page = any(t_in < e and s < t_in + d for _, t_in, d, _ in broll_inputs)
-        hb, ha = ("30", "38") if over_page else ("22", "68")
-        f.write(f"Dialogue: 0,{ts(s)},{ts(e)},Fala,,0,0,0,,{{\\pos(540,1248)\\fad(120,120)\\1a&HFF&\\bord{hb}\\3c&H120A05&\\3a&H{ha}&\\blur28}}{halo}\n")
-        f.write(f"Dialogue: 1,{ts(s)},{ts(e)},Fala,,0,0,0,,{{\\pos(540,1248)\\fad(120,120)\\blur1.5}}{txt}\n")
+        hb, ha = ("30", "40") if over_page else ("24", "70")
+        halo = halo.replace("{HA}", ha)
+        f.write(f"Dialogue: 0,{ts(s)},{ts(e)},Fala,,0,0,0,,{{\\pos(540,{CAP_Y})\\fad(0,200)\\1c{DARK_ASS}\\bord{hb}\\3c{DARK_ASS}\\3a&H{ha}&\\blur30}}{halo}\n")
+        f.write(f"Dialogue: 1,{ts(s)},{ts(e)},Fala,,0,0,0,,{{\\pos(540,{CAP_Y})\\fad(0,200)}}{body}\n")
     s, e = o(CTA[0]), o(CTA[1]) + 0.25
     cta = r'COMENTE “DEZEMBRO”\N{\fs50\c&HD6ECF6&}E RECEBA O LINK À MEIA-NOITE'
     cta_halo = r'COMENTE “DEZEMBRO”\N{\fs50}E RECEBA O LINK À MEIA-NOITE'
@@ -306,8 +338,10 @@ voice *= 10 ** ((-14.0 - meter.integrated_loudness(voice)) / 20)          # voz 
 n = int(TOTAL * SR)
 voice = np.vstack([voice, np.zeros((max(0, n - len(voice)), 2))])[:n]
 
-# trilha: piano original + reverberação de sala
-music = piano_track(TOTAL)
+# trilha original: suspense no gancho, emoção nos destaques, suspense no "não vou contar",
+# crescendo no CTA e resolução maior na tela final
+music = score(TOTAL, hook_end=o(12.85), susp2_start=o(74.52) + 2.2, susp2_end=o(86.85) - 0.2,
+              build_start=o(86.85), end_start=END_START)
 ir_t = np.arange(int(2.4 * SR)) / SR
 rng = np.random.default_rng(3)
 ir = rng.normal(0, 1, (len(ir_t), 2)) * np.exp(-ir_t / 0.55)[:, None]
@@ -316,11 +350,11 @@ nf = 1 << int(np.ceil(np.log2(len(music) + len(ir))))
 wet = np.stack([np.fft.irfft(np.fft.rfft(music[:, c], nf) * np.fft.rfft(ir[:, c], nf), nf)[:len(music)] for c in range(2)], 1)
 music = music + 0.28 * wet / (np.max(np.abs(wet)) + 1e-9)
 music = music[:n]
-music *= 10 ** ((-34.0 - meter.integrated_loudness(music)) / 20)         # ~20 dB abaixo da voz
+music *= 10 ** ((-31.0 - meter.integrated_loudness(music[:int(SPEECH * SR)])) / 20)   # ~17 dB abaixo da voz
 
 t = np.arange(n) / SR
 rise = np.clip((t - (END_START - 0.6)) / 1.8, 0, 1)
-gain_db = rise * 18.0                            # sobe ~18 dB na tela final (~-17 LUFS)
+gain_db = rise * 9.0                             # sobe na tela final
 env = 10 ** (gain_db / 20)
 env *= np.clip(t / 1.2, 0, 1)                    # entrada suave
 env *= np.clip((TOTAL - t) / 3.0, 0, 1) ** 1.5   # fade final
