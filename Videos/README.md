@@ -18,13 +18,13 @@ Os arquivos originais estão em `partes/`, sem alteração.
 
 ## Reels — lançamento da edição de dezembro
 
-`reels_dezembro_rede360.mp4`: 1080×1920, 30 fps, H.264 + AAC, 57,9 s, −14 LUFS.
-
-- `paginas/`: páginas da edição usadas como imagem de apoio.
-- `edicao/build_reels.py`: script que monta o Reels a partir de `video_completo.mp4`
-  (cortes, páginas, cor, legendas, tela final e trilha). Os tempos dos cortes e das legendas estão no topo do script.
+- `reels_dezembro_rede360.mp4`: 1080×1920, 30 fps, H.264 + AAC, 58,6 s. Voz em −14 LUFS, trilha ~20 dB abaixo, subindo na tela final.
+- `capa_reels_dezembro.jpg`: imagem de capa do Reels (1080×1920).
+- `paginas/`: páginas da edição usadas como imagem de apoio. Se adicionar `paginas/janeiro.jpg`, ela entra sozinha na fala sobre janeiro.
+- `edicao/build_reels.py`: monta o Reels a partir de `video_completo.mp4` (cortes, páginas, cor, legendas, CTA, tela final, áudio e capa). Os tempos estão no topo do script.
+- `edicao/piano.py`: trilha de piano original, composta e sintetizada pelo script (sem direitos de terceiros).
 - `edicao/transcricao.json`: transcrição da fala com tempos.
 
-Para gerar de novo, é preciso a fonte Crimson Text (Google Fonts) numa pasta:
+Para gerar de novo (precisa de `pip install pyloudnorm` e das fontes Crimson Text e Playfair Display, do Google Fonts, numa pasta):
 
-    python3 edicao/build_reels.py video_completo.mp4 paginas <pasta_fontes> <pasta_trabalho> reels_dezembro_rede360.mp4
+    python3 edicao/build_reels.py video_completo.mp4 paginas <pasta_fontes> <pasta_trabalho> reels_dezembro_rede360.mp4 capa_reels_dezembro.jpg
