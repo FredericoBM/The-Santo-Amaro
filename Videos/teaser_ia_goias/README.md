@@ -16,11 +16,9 @@ As licenças CC BY e CC BY-SA exigem crédito. Sugestão para a legenda do post:
 | 91 hectares (terras) e no centro disso tudo | Landing in Goânia (15403519875).jpg | CC BY 2.0 |
 | 1,4 mil empregos | De La Salle University – Dasmariñas (DLSU–D) ICTC laboratory room 203 (ICT203) — normal view.jpg | CC0 |
 | Diretamente na fonte | Setor Leste Universitário, Goiânia - GO, Brazil - panoramio.jpg | CC BY-SA 3.0 |
-| CEIA-UFG | Racks Amravati Data Center.jpg | CC BY-SA 4.0 |
-| +1.000 pesquisadores | Rear of rack at NERSC data center - closeup.jpg | CC0 |
 | A Revista REDE360 vai buscar | Cenas Urbanas de Goiânia.jpg | CC BY-SA 4.0 |
 
-As imagens de servidores e de laboratório são genéricas: não são do CEIA nem da UFG. Para trocar por fotos reais, basta colocar os .jpg na pasta de imagens e mudar os nomes em `edicao/broll.json`.
+No trecho do CEIA-UFG (12 s a 21,6 s) entram as fotos do robô e do pesquisador do CEIA e a logo do CEIA, enviadas pela REDE360. Elas não vêm do Commons. O laboratório de informática dos 1,4 mil empregos é uma imagem genérica. Para trocar por fotos reais, basta colocar os .jpg na pasta de imagens e mudar os nomes em `edicao/broll.json`.
 
 ## Para gerar de novo
 

@@ -26,6 +26,8 @@ def prep(name,w,h,scale=1.12):
     im=Image.open(f'{B}/{name}.jpg' if os.path.exists(f'{B}/{name}.jpg') else name).convert('RGB')
     W2,H2=int(w*scale)//2*2,int(h*scale)//2*2
     r=max(W2/im.width,H2/im.height); im=im.resize((int(im.width*r+1),int(im.height*r+1)),Image.LANCZOS)
+    if r>1.6:
+        from PIL import ImageFilter; im=im.filter(ImageFilter.UnsharpMask(radius=2,percent=70,threshold=2))
     x=(im.width-W2)//2; y=(im.height-H2)//2; im.crop((x,y,x+W2,y+H2)).save(out); return out
 def kb(D,w,h,mode):  # punch-in rápido + movimento lento (zoom ou pan)
     z=f"(1+0.14*exp(-t/0.09))"

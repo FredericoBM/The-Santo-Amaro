@@ -88,11 +88,12 @@ mus,sfx,voice=f'{W}/music.wav',f'{W}/sfx.wav',f'{W}/voice.wav'
 for tag,caps in [('',True),('_sem_legenda',False)]:
     ass=f'{W}/over{tag}.ass'; open(ass,'w').write(build(caps))
     out=OUT.replace('.mp4',f'{tag}.mp4')
-    fc=(f"[0:v]vignette=angle=PI/5,noise=alls=3:allf=t,ass={ass},format=yuv420p[v];"
+    fc=(f"[4:v]format=rgba,fade=t=in:st=14.38:d=0.25:alpha=1,fade=t=out:st=21.35:d=0.25:alpha=1[lg];"
+        f"[0:v]vignette=angle=PI/5,noise=alls=3:allf=t[bv];[bv][lg]overlay=x=440:y=345:enable='between(t,14.38,21.6)',ass={ass},format=yuv420p[v];"
         f"[2:a]volume=0.16[m];[3:a]volume=0.32[x];"
         f"[1:a]asplit[v1][v2];[m][v2]sidechaincompress=threshold=0.04:ratio=5:attack=20:release=300[md];"
         f"[v1][md][x]amix=inputs=3:normalize=0:duration=first,alimiter=limit=0.89[a]")
-    sp.run(['ffmpeg','-y','-v','error','-i',f'{W}/base.mp4','-i',voice,'-i',mus,'-i',sfx,'-filter_complex',fc,
+    sp.run(['ffmpeg','-y','-v','error','-i',f'{W}/base.mp4','-i',voice,'-i',mus,'-i',sfx,'-loop','1','-t',str(T),'-i',f'{S}/assets/ceia_logo_card.png','-filter_complex',fc,
             '-map','[v]','-map','[a]','-t',str(T),'-c:v','libx264','-crf','17','-preset','slow','-profile:v','high',
             '-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','256k','-ar','48000','-movflags','+faststart',out],check=True)
     print(out)
