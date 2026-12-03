@@ -75,9 +75,16 @@ def impact(big=False):
     f=40+90*np.exp(-tb/0.05); boom=np.sin(2*np.pi*np.cumsum(f)/SR)*env_exp(L,0.35 if big else 0.18)
     nz=rng.standard_normal(L); nz=lp(nz,0.25)*env_exp(L,0.06)
     return boom*0.9+nz*0.5
-for w in cfg['whoosh']: add(sfx,w-0.45,whoosh(),0.7)
-for h in cfg['hits']: add(sfx,h,impact(),0.8)
+for w in cfg['whoosh']: add(sfx,w-0.45,whoosh(),0.45)
+def boom():  # impacto grave, sem ruído agudo, para não cobrir a palavra
+    L=int(0.7*SR); tb=np.arange(L)/SR; f=38+70*np.exp(-tb/0.06)
+    return np.sin(2*np.pi*np.cumsum(f)/SR)*env_exp(L,0.22)
+for h in cfg['hits']: add(sfx,h,boom(),0.6)
 for h in cfg['bighits']: add(sfx,h,impact(True),1.0)
+def tick():
+    L=int(0.25*SR); tb=np.arange(L)/SR
+    return (np.sin(2*np.pi*1400*tb)*0.5+np.sin(2*np.pi*2100*tb)*0.3)*env_exp(L,0.03)+impact()[:L]*0.4
+for h in cfg.get('ticks',[]): add(sfx,h,tick(),0.5)
 for name,sig in [('music',mus),('sfx',sfx)]:
     sig=sig/ (np.max(np.abs(sig))+1e-9)*0.9
     with wave.open(f'{out}/{name}.wav','w') as w:

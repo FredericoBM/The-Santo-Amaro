@@ -27,9 +27,11 @@ def prep(name,w,h,scale=1.12):
     W2,H2=int(w*scale)//2*2,int(h*scale)//2*2
     r=max(W2/im.width,H2/im.height); im=im.resize((int(im.width*r+1),int(im.height*r+1)),Image.LANCZOS)
     x=(im.width-W2)//2; y=(im.height-H2)//2; im.crop((x,y,x+W2,y+H2)).save(out); return out
-def kb(D,w,h,mode):  # movimento lento na imagem
-    if mode%2==0: return f"crop={w}:{h}:x='(iw-{w})*t/{D}':y='(ih-{h})/2'"
-    return f"crop={w}:{h}:x='(iw-{w})*(1-t/{D})':y='(ih-{h})*0.5'"
+def kb(D,w,h,mode):  # punch-in rápido + movimento lento (zoom ou pan)
+    z=f"(1+0.14*exp(-t/0.09))"
+    sc=f"scale=w='trunc(iw*{z}*(1+0.05*t/{D})/2)*2':h=-2:eval=frame,"
+    if mode%2==0: return sc+f"crop={w}:{h}:x='(iw-{w})*(0.2+0.6*t/{D})':y='(ih-{h})/2'"
+    return sc+f"crop={w}:{h}:x='(iw-{w})*(0.8-0.6*t/{D})':y='(ih-{h})*0.5'"
 clips=[]; k=[0]
 def enc(args,vf_or_fc,D,fc=False):
     out=f'{W}/clip_{len(clips):02d}.mp4'
@@ -49,7 +51,7 @@ def SPL(a,b,name):
     enc(['-loop','1','-framerate','30','-i',img,'-ss',f'{src(a):.3f}','-i',pres],fc,D,True)
 def END(a,b):
     D=b-a; img=prep(ENDIMG,1080,1920,1.0)
-    vf=f"scale=w='trunc(1080*(1.10-0.10*t/{D})/2)*2':h=-2:eval=frame,crop=1080:1920:'(iw-1080)/2':'(ih-1920)/2',setsar=1"
+    vf=f"scale=w='trunc(1080*(1.10-0.10*t/{D})*(1+0.12*exp(-t/0.1))/2)*2':h=-2:eval=frame,crop=1080:1920:'(iw-1080)/2':'(ih-1920)/2',setsar=1"
     enc(['-loop','1','-framerate','30','-i',img],vf,D)
 BR=json.load(open(f'{TOOLS}/broll.json'))
 P(0.0,2.73,1.0,1.05)
@@ -65,13 +67,19 @@ SPL(31.0,33.6,BR['fonte1']); SPL(33.6,36.1,BR['fonte2'])
 END(36.1,T)
 with open(f'{W}/list.txt','w') as f: f.writelines(f"file '{c}'\n" for c in clips)
 run(['ffmpeg','-y','-f','concat','-safe','0','-i',f'{W}/list.txt','-c','copy',f'{W}/base.mp4'])
-# ---------- 3) voz
-vf=';'.join(f"[0:a]atrim={s:.3f}:{s+(b-a):.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st={b-a-0.03:.3f}:d=0.03[s{i}]" for i,(s,a,b) in enumerate(SEGS))
-vf+=';'+''.join(f'[s{i}]' for i in range(len(SEGS)))+f'concat=n={len(SEGS)}:v=0:a=1,highpass=f=80,afftdn=nf=-28,acompressor=threshold=-20dB:ratio=3:attack=5:release=120,loudnorm=I=-14:TP=-1.5:LRA=7,apad=whole_dur={T}[v]'
-run(['ffmpeg','-y','-i',pres,'-filter_complex',vf,'-map','[v]','-ar','48000','-ac','1',f'{W}/voice.wav'])
+# ---------- 3) voz (sem redução de ruído agressiva; o último trecho inclui "Aguardem")
+VSEGS=[(s0,a,b) for s0,a,b in SEGS[:-1]]+[(SEGS[-1][0],SEGS[-1][1],SEGS[-1][1]+(48.95-SEGS[-1][0]))]
+vf=';'.join(f"[0:a]atrim={s0:.3f}:{s0+(b-a):.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.015,afade=t=out:st={b-a-0.04:.3f}:d=0.04,adelay={int(a*1000)}:all=1[s{i}]" for i,(s0,a,b) in enumerate(VSEGS))
+vf+=';'+''.join(f'[s{i}]' for i in range(len(VSEGS)))+f'amix=inputs={len(VSEGS)}:normalize=0,highpass=f=70,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=150:makeup=2,apad=whole_dur={T},atrim=0:{T}[v]'
+run(['ffmpeg','-y','-i',pres,'-filter_complex',vf,'-map','[v]','-ar','48000','-ac','1',f'{W}/voice_raw.wav'])
+import re
+m=sp.run(['ffmpeg','-i',f'{W}/voice_raw.wav','-af','ebur128','-f','null','-'],capture_output=True,text=True).stderr
+I=float(re.findall(r'I:\s+(-?[\d.]+) LUFS',m)[-1])
+run(['ffmpeg','-y','-i',f'{W}/voice_raw.wav','-af',f'volume={-14-I:.2f}dB,alimiter=limit=0.89:level=false','-ar','48000',f'{W}/voice.wav'])
+print('voz LUFS antes',I)
 # ---------- 4) trilha e efeitos
 cfg=dict(total=T,drop=[21.15,22.15],riser=[34.6,36.1],
     auto=[[0,0.7],[0.6,0.42],[21.0,0.42],[22.15,0.32],[26.6,0.42],[35.8,0.5],[36.1,1.0],[39.0,1.0],[T,0.0]],
-    whoosh=[0.25,2.73,12.15,31.0],hits=[4.26,6.62,9.12],bighits=[36.1])
+    whoosh=[0.25,2.73,3.55,12.15,27.6,31.0],hits=[4.26,6.62,9.12],bighits=[0.05,36.1],ticks=[22.15,24.81,25.86])
 run(['python3',f'{TOOLS}/trilha.py',W,json.dumps(cfg)])
 print('clips ok')
