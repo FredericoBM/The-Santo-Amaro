@@ -6,6 +6,9 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 VID, P1, P2, P3, OUT = sys.argv[1:6]
 LOGO = sys.argv[6] if len(sys.argv) > 6 and os.path.exists(sys.argv[6]) else None
+_A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+BUG_PATH = os.path.join(_A, "rede360_logo_negativo.png")   # selo do canto (REDE em branco)
+PANEL_PATH = os.path.join(_A, "rede360_logo_painel.jpg")   # logo oficial em painel 9:16 (encerramento)
 W, H, FPS = 1080, 1920, 30
 GOLD, GOLD_L, WHITE, BLACK = (212, 175, 55), (240, 208, 110), (255, 255, 255), (0, 0, 0)
 FD = "/usr/share/fonts/opentype/inter/"
@@ -84,7 +87,19 @@ def two_lines(img, p, l1, l2, y=1330, f1=None, f2=None, c1=WHITE, c2=GOLD_L, out
     txt(img, (W / 2, y + 105 + 30 * (1 - a2)), l2, f2, c2, alpha=a2)
     rule(img, W / 2, y + 185, 230 * eout((p - .4) / .5) * a_out, a_out)
 
+BUG = None
+if os.path.exists(BUG_PATH):
+    _b = Image.open(BUG_PATH).convert("RGBA"); _w = 190
+    BUG = _b.resize((_w, int(_b.height * _w / _b.width)), Image.LANCZOS)
+    _sh = Image.new("RGBA", (BUG.width + 60, BUG.height + 60), (0, 0, 0, 0))
+    _sh.paste((0, 0, 0, 170), (30, 30), BUG.getchannel("A"))
+    BUG_SH = _sh.filter(ImageFilter.GaussianBlur(10))
+
 def bug(img):  # selo da revista no canto
+    if BUG is not None:
+        x0, y0 = 62, 70
+        img.alpha_composite(BUG_SH, (x0 - 30, y0 - 26)); img.alpha_composite(BUG, (x0, y0))
+        return
     d = ImageDraw.Draw(img); f = F("Inter-Black.otf", 34); x0, y0 = 70, 110
     d.text((x0, y0), "REDE", font=f, fill=WHITE + (230,), anchor="lm")
     d.text((x0 + d.textlength("REDE", font=f), y0), "360", font=f, fill=GOLD_L + (240,), anchor="lm")
@@ -148,7 +163,22 @@ if LOGO:
     s = min(760 / logo_img.width, 520 / logo_img.height)
     logo_img = logo_img.resize((int(logo_img.width * s), int(logo_img.height * s)), Image.LANCZOS)
 
+PANEL = Image.open(PANEL_PATH).convert("RGB").resize((W, H), Image.LANCZOS) if os.path.exists(PANEL_PATH) else None
+_gx = np.arange(W)[None, :].repeat(H, 0); _gy = np.arange(H)[:, None].repeat(W, 1)
+
 def signature(p, last):
+    if PANEL is not None:
+        # logo oficial: aproximação suave + reflexo de luz passando pelo dourado
+        z = lerp(1.12, 1.0, ease(p / 3.4))
+        cw, ch = W / z, H / z; cx = W / 2; cy = clamp(H * .42, ch / 2, H - ch / 2)
+        fr = PANEL.resize((W, H), Image.BICUBIC, box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
+        arr = np.asarray(fr).astype(np.float32)
+        q = (p - .7) / 1.3
+        if 0 <= q <= 1:
+            pos = lerp(-700, W + 900, ease(q))
+            band = np.exp(-(((_gx + _gy * .45) - pos - 300) / 120.0) ** 2)[..., None]
+            arr = arr + (255 - arr) * band * .35
+        return Image.fromarray(arr.clip(0, 255).astype(np.uint8)).convert("RGBA")
     img = Image.new("RGBA", (W, H), BLACK + (255,))
     if last is not None and p < .35:  # dissolve curto do último quadro
         k = p / .35
@@ -179,7 +209,7 @@ def signature(p, last):
 
 # ------------------------------------------------------------- transição: faixa dourada diagonal
 def wipe(img, t):
-    for c in CUTS[:-1]:
+    for c in CUTS:
         q = (t - (c - .18)) / .36
         if 0 <= q <= 1:
             x = lerp(-900, W + 900, ease(q))
