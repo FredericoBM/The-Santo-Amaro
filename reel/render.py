@@ -4,6 +4,8 @@ Uso: python3 render.py <pasta_uploads> <pasta_fontes> <saida.mp4> [logo.png] [--
 """
 import math, os, subprocess, sys, random
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import logo360
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 
 U, FD, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -360,9 +362,13 @@ def photo_card(path, box, max_w=900, max_h=1180, rot=0.0):
 
 # ---------------------------------------------------------------- precompute
 print('preparando elementos...', flush=True)
-LOGO = make_logo(110)
-LOGO_S = make_logo(78)
-LOGO_DARK = make_logo(120, dark=True)
+LOGO_D = logo360.full_logo(FD, 340, dark=False)      # cena D (sobre vídeo)
+LOGO_E = logo360.full_logo(FD, 380, dark=True)       # cartaz final
+LOGO_S = logo360.full_logo(FD, 270, dark=False)      # cena C (fixa)
+LOGO_DARK = logo360.full_logo(FD, 360, dark=True)    # cena B
+SYMBOL = logo360.symbol(240)
+_wm = logo360.wordmark(FD, 200, dark=True, tagline=False)
+WORDMARK_DARK = _wm.resize((560, int(_wm.height * 560 / _wm.width)), Image.LANCZOS)
 SUN = make_sunflower(420)
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 VIGNETTE = (1 - 0.38 * np.clip(((xx - W / 2) / (W * 0.75)) ** 2 + ((yy - H / 2) / (H * 0.7)) ** 2, 0, 1))[..., None]
@@ -404,8 +410,7 @@ def sun_rays(cx, cy, t, n=14, length=1600, color=(255, 236, 170), alpha=0.25, sp
 
 # ---- Scene A (call screen)
 A_BG = vgrad(W, H, [(0, (255, 251, 236)), (0.55, (255, 236, 178)), (1, (242, 190, 72))])
-A_TITLE = text_layer('REDE360', F('serif', 120), None, gradient=GOLD_GRAD_DARK,
-                     shadow=((255, 255, 255), (0, 3), 2, 0.8))
+A_TITLE = WORDMARK_DARK
 A_CALL = [text_layer('chamando' + '.' * k, F('sans7', 54), GOLD_D) for k in range(4)]
 A_SUB = text_layer('chamada de vídeo', F('sans5', 34), (150, 110, 30))
 A_SLIDE_TXT = text_layer('deslize para atender', F('sans7', 40), (120, 80, 0))
@@ -428,13 +433,14 @@ PHONE = phone_icon(72)
 
 def avatar(size=330):
     img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    g = Image.fromarray(radial(size, size, size * 0.35, size * 0.3, size * 0.9,
-                               (255, 236, 160), (196, 136, 10)).astype(np.uint8)).convert('RGBA')
+    g = Image.fromarray(radial(size, size, size * 0.4, size * 0.35, size * 0.85,
+                               (255, 255, 250), (246, 232, 200)).astype(np.uint8)).convert('RGBA')
     m = Image.new('L', (size, size), 0)
     ImageDraw.Draw(m).ellipse((0, 0, size - 1, size - 1), fill=255)
     g.putalpha(m)
     img.alpha_composite(g)
-    lg = make_logo(int(size * 0.26))
+    ImageDraw.Draw(img).ellipse((0, 0, size - 1, size - 1), outline=(212, 160, 23, 255), width=6)
+    lg = SYMBOL.resize((int(size * 0.72), int(size * 0.72)), Image.LANCZOS)
     img.alpha_composite(lg, ((size - lg.width) // 2, (size - lg.height) // 2))
     return img
 
@@ -520,7 +526,7 @@ def scene_A(t):  # 0..3s
     intro = ease_out(t / 0.6)
     paste_center(can, AVATAR, W / 2, cy, alpha=intro, scale=0.85 + 0.15 * intro + 0.02 * math.sin(t * 6))
     paste_center(can, A_SUB, W / 2, 860, alpha=intro)
-    paste_center(can, A_TITLE, W / 2, 970, alpha=ease_out((t - 0.15) / 0.6))
+    paste_center(can, A_TITLE, W / 2, 975, alpha=ease_out((t - 0.15) / 0.6))
     paste_center(can, A_CALL[int(t * 3) % 4], W / 2 + 0, 1090, alpha=ease_out((t - 0.3) / 0.6))
     # slider
     py = 1600
@@ -564,7 +570,7 @@ def scene_B(t):  # local 0..3
     paste_center(can, B_T2, W / 2, 935, alpha=a2, scale=1.25 - 0.25 * a2 + 0.012 * t)
     a3 = ease_out((t - 0.85) / 0.5)
     paste_center(can, B_PILL, W / 2, 1150 + 40 * (1 - a3), alpha=a3)
-    paste_center(can, LOGO_DARK, W / 2, 300, alpha=ease_out(t / 0.5), scale=0.9)
+    paste_center(can, LOGO_DARK, W / 2, 330, alpha=ease_out(t / 0.5))
     # ornamental lines
     d = ImageDraw.Draw(can)
     lw = int(300 * ease_out((t - 0.6) / 0.6))
@@ -628,7 +634,7 @@ def scene_C(t, f):  # local 0..14s ; f local frame
     # cut flash
     flash(can, 0.55 * (1 - lf / 4) if lf < 4 else 0)
     # fixed overlays
-    paste_center(can, LOGO_S, W / 2, 150)
+    paste_center(can, LOGO_S, W / 2, 175)
     paste_center(can, C_PILL, W / 2, 1660, alpha=ease_out(t / 0.4))
     if t < 0.4:
         flash(can, 1 - t / 0.4)
@@ -652,7 +658,7 @@ def scene_D(t, f):  # local 0..6s
     d = ImageDraw.Draw(can)
     m = 46
     d.rectangle((m, m, W - m, H - m), outline=(255, 213, 79, int(230 * fa)), width=4)
-    paste_center(can, LOGO, W / 2, 175, alpha=fa, scale=1.25)
+    paste_center(can, LOGO_D, W / 2, 230, alpha=fa)
     paste_center(can, D_KICK, W / 2, 1390, alpha=ease_out((t - 0.4) / 0.5))
     # name reveal (wipe)
     a = ease_out((t - 0.5) / 0.8)
@@ -675,7 +681,7 @@ def scene_E(t):  # local 0..4s
     sa = ease_out(t / 0.9)
     sf = SUN.rotate(-t * 8, Image.BICUBIC)
     paste_center(can, sf, W - 120 + 200 * (1 - sa), H - 130 + 200 * (1 - sa), scale=1.05)
-    paste_center(can, LOGO, W / 2, 300, alpha=ease_out(t / 0.5), scale=1.5)
+    paste_center(can, LOGO_E, W / 2, 290, alpha=ease_out(t / 0.5))
     a = ease_out((t - 0.2) / 0.6)
     paste_center(can, E_DATE, W / 2, 680, alpha=a, scale=1.2 - 0.2 * a + 0.01 * t)
     a = ease_out((t - 0.55) / 0.5)
